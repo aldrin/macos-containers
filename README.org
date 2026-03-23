@@ -1,0 +1,44 @@
+* macOS Containers
+
+Custom Linux kernel for [[https://github.com/apple/containerization][Apple Containerization]] on macOS 26+ (Apple silicon).
+
+I started this because [[https://nono.sh][nono]] won't run on the Kata Containers kernel that is used by default. The
+default kernel lacked some Linux Security Modules like Landlock. This project builds a kernel that
+has them for my personal experiments.
+
+** Kernel
+
+The config starts from [[https://github.com/bottlerocket-os/bottlerocket-kernel-kit/blob/develop/packages/kernel-6.18/config-bottlerocket][Bottlerocket's kernel options]], which provide a hardened security baseline for
+containers. I used [[https://claude.ai][Claude]] to analyze Bottlerocket's 6000+ line kernel config, compare it against
+Apple's defaults, and adapt it for Apple's VM architecture:
+
+- Monolithic kernel (Apple's =vminitd= does not load modules)
+- EFI compressed boot disabled (VMs boot the kernel image directly)
+- Virtio devices, persistent memory, and SquashFS for Virtualization.framework
+
+** Usage
+
+Requires the =container= CLI ([[https://github.com/apple/container/releases][releases]]).
+
+#+begin_src sh
+make build     # fetch kernel source + compile
+make install   # set as the container CLI's default kernel
+make test      # build and install, then run validation
+make reset     # restore Apple's default kernel
+make clean     # remove build artifacts
+#+end_src
+
+After =make install=, verify with any container:
+
+#+begin_src sh
+$ container run --rm alpine uname -r
+6.19.9-ajd.20260323.013539
+#+end_src
+
+** Files
+
+| =Makefile=      | Build targets                                 |
+| =config-arm64=  | Kernel config (Bottlerocket + Apple additions) |
+| =build.sh=      | Compile script, runs inside build container    |
+| =Containerfile= | Ubuntu Noble with gcc and kernel build tools   |
+| =test.c=        | Validates kernel features after install        |
