@@ -25,10 +25,13 @@ static int failures;
 /* Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-static void check(const char *name, int pass)
+/* state: 1 = ok, 2 = supported but restricted by policy, 0 = FAIL */
+static void check(const char *name, int state)
 {
-	printf("  %-40s %s\n", name, pass ? "ok" : "FAIL");
-	if (!pass)
+	const char *label = state == 1 ? "ok" :
+			    state == 2 ? "restricted" : "FAIL";
+	printf("  %-40s %s\n", name, label);
+	if (state == 0)
 		failures++;
 }
 
@@ -137,8 +140,16 @@ static int test_bpf(void)
 		.license   = (unsigned long)"GPL",
 	};
 	int fd = syscall(SYS_bpf, BPF_PROG_LOAD, &attr, sizeof(attr));
-	if (fd < 0)
+	if (fd < 0) {
+		/*
+		 * The syscall is present but this process lacks CAP_BPF (or
+		 * unprivileged_bpf_disabled blocks it). That is a runtime
+		 * policy decision, not a missing kernel feature.
+		 */
+		if (errno == EPERM || errno == EACCES)
+			return 2;
 		return 0;
+	}
 	close(fd);
 	return 1;
 }
